@@ -108,9 +108,12 @@
       <h2>Koliko sati želiš raditi?</h2>
       <div class="row"><span class="label">Sati tjedno</span><input type="number" id="weeklyHours" value="30" min="1" step="0.5" oninput="recalc()"/></div>
       <div class="row"><span class="label">Tjedana godišnjeg odmora</span><input type="number" id="vacationWeeks" value="4" min="0" step="1" oninput="recalc()"/></div>
+      <div class="row"><span class="label">Udio naplativih sati (%)</span><input type="number" id="billablePct" value="75" min="1" max="100" step="1" oninput="recalc()"/></div>
+      <div class="hint">Dio vremena odlazi na administraciju, ponude i traženje klijenata. Taj dio ti nitko ne plaća.</div>
       <div class="row"><span class="label">Sati godišnje</span><input type="text" id="annualHours" readonly/></div>
       <div class="row"><span class="label">Sati mjesečno</span><input type="text" id="monthlyHours" readonly/></div>
       <div class="row"><span class="label">Prosječno sati tjedno</span><input type="text" id="weeklyHoursAvg" readonly/></div>
+      <div class="row"><span class="label"><strong>Naplativi sati mjesečno</strong></span><input type="text" id="billableHours" readonly/></div>
     </section>
   </div>
 
@@ -121,13 +124,15 @@
         <div class="row"><span class="label">Osobni troškovi (mjesečno)</span><input type="text" id="sumPersonal" readonly/></div>
         <div class="row"><span class="label">Poslovni troškovi (mjesečno)</span><input type="text" id="sumBusiness" readonly/></div>
         <div class="row"><span class="label"><strong>Ukupni mjesečni troškovi</strong></span><input type="text" id="sumTotal" readonly/></div>
-        <div class="row"><span class="label">Radni sati mjesečno</span><input type="text" id="sumHours" readonly/></div>
+        <div class="row"><span class="label">Naplativi sati mjesečno</span><input type="text" id="sumHours" readonly/></div>
+        <div class="row"><span class="label"><strong>Potreban prihod mjesečno</strong></span><input type="text" id="sumNeeded" readonly/></div>
       </div>
       <div>
         <div class="tax-row">
           <span>Porezi i doprinosi (%)</span>
-          <input type="number" id="taxRate" value="40" min="0" max="99" step="0.5" oninput="recalc()"/>
+          <input type="number" id="taxRate" value="20" min="0" max="99" step="0.5" oninput="recalc()"/>
         </div>
+        <div class="hint" style="text-align:right">Paušalni obrt: obično 12 do 25 % prihoda. Obrt dohodaš ili d.o.o.: 30 do 40 %. Točnije izračunaj u <a href="https://kategothrive.github.io/kalkulator-porezi-2026/" target="_blank" rel="noopener">kalkulatoru poreza i doprinosa</a>.</div>
         <div class="tax-row"><span>Vlastita profitna marža (%)</span>
           <input type="number" id="customMargin" value="60" min="0" max="99" step="1" oninput="recalc()"/>
         </div>
@@ -140,11 +145,11 @@
           <th></th>
           <th colspan="2">Raspon satnice</th>
           <th colspan="2">Godišnji prihod (bruto)</th>
-          <th colspan="2">Godišnji prihod (nakon poreza)</th>
+          <th colspan="2">Ostaje ti godišnje</th>
         </tr>
         <tr>
           <th></th>
-          <th>Donja</th><th>Gornja</th>
+          <th>Donja</th><th>Gornja (+10 %)</th>
           <th>Najmanje</th><th>Najviše</th>
           <th>Najmanje</th><th>Najviše</th>
         </tr>
@@ -172,7 +177,8 @@
           <td id="t_lo_c"></td><td id="t_hi_c"></td></tr>
       </tbody>
     </table></div>
-    <p class="note">Satnica = mjesečni troškovi ÷ sati mjesečno. Satnica s maržom = trošak ÷ (1 − marža). Gornja granica = donja + 5 €. Godišnji prihod = satnica × sati mjesečno × 12. Nakon poreza = bruto × (1 − porezi i doprinosi).</p>
+    <p class="note">Potreban prihod = poslovni troškovi + osobni troškovi ÷ (1 − porezi i doprinosi), jer osobne troškove plaćaš iz onoga što ti ostane nakon poreza. Najniža satnica = potreban prihod ÷ naplativi sati mjesečno. Satnica s maržom = najniža satnica ÷ (1 − marža). Ostaje ti godišnje = (prihod − poslovni troškovi) × (1 − porezi i doprinosi).</p>
+    <p class="note">Ovo je informativni izračun. Porezi i doprinosi upisani su kao postotak radi jednostavnosti, a stvarni iznos ovisi o obliku poslovanja i tvojoj situaciji. Prije odluke o cijeni ili obliku poslovanja provjeri brojke s računovođom.</p>
   </section>
 
   <section class="card">
@@ -244,21 +250,26 @@ function recalc(){
   setVal('annualHours', H1(annual));
   setVal('monthlyHours', H1(monthly));
   setVal('weeklyHoursAvg', H1(weeklyAvg));
-  setVal('sumHours', H1(monthly));
 
   const tax = (parseFloat(document.getElementById('taxRate').value)||0)/100;
   const cm = (parseFloat(document.getElementById('customMargin').value)||0);
   setTxt('cmLbl', cm);
 
-  const minHourly = monthly > 0 ? (total / monthly) : 0;
+  const bp = Math.min(100, Math.max(1, parseFloat(document.getElementById('billablePct').value) || 100))/100;
+  const billable = monthly * bp;
+  setVal('billableHours', H1(billable));
+  setVal('sumHours', H1(billable));
+  const needed = b + (tax < 1 ? p/(1-tax) : 0);
+  setVal('sumNeeded', FMT.format(needed));
+  const minHourly = billable > 0 ? (needed / billable) : 0;
 
   function row(key, margin){
     const lo = margin >= 1 ? 0 : (margin === 0 ? minHourly : minHourly/(1-margin));
-    const hi = lo + 5;
-    const aLo = lo * monthly * 12;
-    const aHi = hi * monthly * 12;
-    const tLo = aLo * (1 - tax);
-    const tHi = aHi * (1 - tax);
+    const hi = lo * 1.1;
+    const aLo = lo * billable * 12;
+    const aHi = hi * billable * 12;
+    const tLo = Math.max(0, aLo - b*12) * (1 - tax);
+    const tHi = Math.max(0, aHi - b*12) * (1 - tax);
     setTxt('lo_'+key, FMT.format(lo));
     setTxt('hi_'+key, FMT.format(hi));
     setTxt('a_lo_'+key, FMT.format(aLo));
@@ -274,12 +285,12 @@ function recalc(){
 
   // Reverse calcs
   const salary = parseFloat(document.getElementById('rvSalary').value) || 0;
-  const salaryMargin = salary > 0 ? (salary - total*12) / salary : 0;
+  const salaryMargin = salary > 0 ? (salary - needed*12) / salary : 0;
   setTxt('rvSalaryMargin', PCT(salaryMargin*100));
 
   const hr = parseFloat(document.getElementById('rvHourly').value) || 0;
-  const rev = hr * monthly * 12;
-  const hrMargin = rev > 0 ? (rev - total*12) / rev : 0;
+  const rev = hr * billable * 12;
+  const hrMargin = rev > 0 ? (rev - needed*12) / rev : 0;
   setTxt('rvHourlyMargin', PCT(hrMargin*100));
 }
 
